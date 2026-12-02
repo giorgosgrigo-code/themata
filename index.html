@@ -60,4 +60,156 @@ textarea{width:100%;min-height:110px;font:inherit;font-size:16px;border:1.5px so
 .opt.bad{border-color:var(--bad);background:var(--badbg)}
 .opt.right{border-color:var(--ok);box-shadow:inset 0 0 0 1px var(--ok)}
 .lets{display:flex;gap:8px;margin:8px 0}.lets .opt{margin:0;justify-content:center;flex:1}
-.tfrow{border:1.5px solid
+.tfrow{border:1.5px solid var(--line);border-radius:12px;padding:10px;margin:8px 0}
+.tfrow.ok{border-color:var(--ok);background:var(--okbg)}.tfrow.bad{border-color:var(--bad);background:var(--badbg)}
+.tfrow p{margin:0 0 8px}
+.tfb{display:flex;gap:8px}.tfb button{flex:1;font:inherit;border:1.5px solid var(--line);background:#fff;border-radius:10px;padding:10px;cursor:pointer}
+.tfb button.sel{border-color:var(--brand);background:#eaf1fc;font-weight:700}
+.tfb button.right{border-color:var(--ok);box-shadow:inset 0 0 0 1px var(--ok)}
+.wmrow{display:flex;gap:10px;align-items:center;border:1.5px solid var(--line);border-radius:12px;padding:8px 10px;margin:8px 0}
+.wmrow.ok{border-color:var(--ok);background:var(--okbg)}.wmrow.bad{border-color:var(--bad);background:var(--badbg)}
+.wmrow .lb{font-weight:700;min-width:28px}
+.wmrow select{flex:1;min-width:0;font:inherit;font-size:16px;border:1.5px solid var(--line);border-radius:10px;padding:9px;background:#fff;color:var(--ink)}
+.corr{font-size:14px;color:var(--ok);margin-top:4px}
+.msg{font-size:14px;color:var(--bad);margin-top:6px}
+.res{font-weight:700;margin-top:10px}
+.pt{font-weight:400;color:var(--mute);font-size:14px}
+</style>
+</head>
+<body>
+<div class="wrap" id="app"><p class="sub">Φόρτωση ερωτήσεων…</p></div>
+<script>
+let DATA=[]; const K=0.56;
+const app=document.getElementById('app');
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const fmt=n=>(Math.round(n*10)/10).toString().replace('.',',');
+let PROG={}; // id -> {g:[0|0.5|1...]}
+try{PROG=JSON.parse(localStorage.getItem('tt-aut')||'{}')}catch(e){PROG={}}
+const save=()=>{try{localStorage.setItem('tt-aut',JSON.stringify(PROG))}catch(e){}};
+const total=q=>q.parts.reduce((a,p)=>a+p.p,0);
+const score=q=>{const r=PROG[q.id]; if(!r||r.g.some(x=>x==null)) return null; return q.parts.reduce((a,p,i)=>a+p.p*r.g[i],0)};
+let view={f:'all',s:'',list:[],idx:0};
+
+function blocks(bl){
+  return (bl||[]).map(b=>{
+    if(b.t) return '<div class="blk">'+b.t.map(t=>{
+      const m=t.match(/^(\d\.\d\.?)\s*(.*)$/s);
+      return '<p>'+(m?`<b>${esc(m[1])}</b> ${esc(m[2])}`:esc(t))+'</p>';}).join('')+'</div>';
+    return `<div class="fig"><img src="${b.i}" width="${Math.round(b.w*K)}" height="${Math.round(b.h*K)}" alt="Σχήμα της ερώτησης"></div>`;
+  }).join('');
+}
+function snippet(q){
+  const all=[...(q.intro||[]),...q.parts.flatMap(p=>p.q)];
+  for(const b of all){ if(b.t) for(const t of b.t){ if(t.length>25) return t; } }
+  return 'Ερώτηση με σχήμα';
+}
+function badge(q){
+  const s=score(q); if(s==null) return '<span class="badge new">Νέα</span>';
+  const f=s/total(q); return `<span class="badge ${f>=.8?'ok':f>=.5?'mid':'bad'}">${fmt(s)}/${total(q)}</span>`;
+}
+function qtext(q){return (q.id+' '+[...(q.intro||[]),...q.parts.flatMap(p=>p.q)].filter(b=>b.t).map(b=>b.t.join(' ')).join(' ')).toLowerCase();}
+function filtered(){
+  const s=view.s.trim().toLowerCase();
+  return DATA.filter(q=>{
+    if(view.f==='2'&&q.thema!=='2') return false;
+    if(view.f==='4'&&q.thema!=='4') return false;
+    if(view.f==='new'&&score(q)!=null) return false;
+    if(view.f==='weak'){const x=score(q); if(x==null||x/total(q)>=.8) return false;}
+    if(s&&!qtext(q).includes(s)) return false;
+    return true;});
+}
+function home(){
+  const done=DATA.filter(q=>score(q)!=null), got=done.reduce((a,q)=>a+score(q),0), max=done.reduce((a,q)=>a+total(q),0);
+  const F=[['all','Όλες'],['2','Θέμα 2ο'],['4','Θέμα 4ο'],['new','Δεν έχω κάνει'],['weak','Να ξαναδώ']];
+  app.innerHTML=`<h1>Τράπεζα Θεμάτων</h1><p class="sub">Αυτοματισμοί. Διάλεξε ερώτηση και απάντησε από το κινητό σου. (έκδοση 3)</p>
+   <div class="stats"><div class="stat"><b>${done.length}/${DATA.length}</b><span>ερωτήσεις</span></div><div class="stat"><b>${max?Math.round(got/max*100)+'%':'-'}</b><span>επιτυχία</span></div></div>
+   <div class="filters">${F.map(([k,l])=>`<button class="fchip ${view.f===k?'on':''}" data-f="${k}">${l}</button>`).join('')}</div>
+   <input type="search" id="q" placeholder="Αναζήτηση λέξης ή κωδικού" value="${esc(view.s)}">
+   <div id="list"></div><p class="hint">Η πρόοδος αποθηκεύεται μόνο σε αυτή τη συσκευή και τον περιηγητή.</p>`;
+  app.querySelectorAll('[data-f]').forEach(b=>b.onclick=()=>{view.f=b.dataset.f;home();});
+  const inp=document.getElementById('q'); inp.oninput=()=>{view.s=inp.value;drawList();};
+  drawList();
+}
+function drawList(){
+  view.list=filtered();
+  const el=document.getElementById('list');
+  el.innerHTML=view.list.length?view.list.map((q,i)=>`<button class="item" data-i="${i}"><div class="t1"><span>Ερώτηση ${q.id} <small style="font-weight:400;color:var(--mute)">· Θέμα ${q.thema}ο</small></span>${badge(q)}</div><div class="t2">${esc(snippet(q))}</div></button>`).join(''):'<p class="sub">Δεν βρέθηκε ερώτηση.</p>';
+  el.querySelectorAll('[data-i]').forEach(b=>b.onclick=()=>open(+b.dataset.i));
+}
+function open(i){view.idx=i;draw();}
+
+function draw(){
+  const q=view.list[view.idx]; if(!q){home();return;}
+  const g=(PROG[q.id]&&PROG[q.id].g||[]).map(()=>null); while(g.length<q.parts.length) g.push(null);
+  const A=q.parts.map(()=>({}));
+  app.innerHTML=`<span class="tag">Ερώτηση ${q.id}</span><span class="tag">Θέμα ${q.thema}ο</span><span class="tag">${total(q)} μονάδες</span>
+   ${q.intro&&q.intro.length?`<div class="card">${blocks(q.intro)}</div>`:''}
+   ${q.parts.map((p,i)=>`<div class="card" id="p${i}"><h3 style="margin-top:0">${p.l?'Ερώτημα '+esc(p.l):'Ερώτημα'} <span class="pt">· ${p.p} μονάδες</span></h3>${blocks(p.q)}<div class="ctl" id="c${i}"></div><div id="f${i}"></div></div>`).join('')}
+   <div id="tot"></div>
+   <div class="nav"><button class="btn sec" id="hm">Λίστα</button><button class="btn sec" id="nx" ${view.idx>=view.list.length-1?'disabled':''}>Επόμενη</button></div>`;
+  document.getElementById('hm').onclick=home;
+  document.getElementById('nx').onclick=()=>open(view.idx+1);
+  const paintTot=()=>{
+    const t=document.getElementById('tot');
+    if(g.every(x=>x!=null)){const s=q.parts.reduce((a,p,i)=>a+p.p*g[i],0); t.innerHTML=`<div class="card res" style="color:var(--brand);font-size:18px">Σύνολο: ${fmt(s)} από ${total(q)} μονάδες</div>`;} else t.innerHTML='';
+  };
+  const done=(i,frac)=>{ g[i]=frac; const old=PROG[q.id]&&PROG[q.id].g||[]; const cur=q.parts.map((_,k)=>g[k]!=null?g[k]:null); PROG[q.id]={g:cur}; save(); paintTot(); };
+  q.parts.forEach((p,i)=>mount(q,p,i,A[i],done));
+  window.scrollTo(0,0);
+}
+function solBox(p){ return `<div class="sol"><b>Ενδεικτική απάντηση</b>${blocks(p.s)}${p.note?`<div class="note">${esc(p.note)}</div>`:''}</div>`; }
+function mount(q,p,i,a,done){
+  const c=document.getElementById('c'+i), f=document.getElementById('f'+i);
+  const finish=(frac,ok,correctTxt)=>{
+    f.innerHTML=`<div class="res" style="color:${frac===1?'var(--ok)':frac>0?'var(--mid)':'var(--bad)'}">${fmt(frac*p.p)} από ${p.p} μονάδες</div>${solBox(p)}`;
+    done(i,frac);
+  };
+  if(p.type==='tf'){
+    c.innerHTML=p.items.map((t,k)=>`<div class="tfrow" data-k="${k}"><p><b>${esc(p.letters[k])}.</b> ${esc(t)}</p><div class="tfb"><button data-v="1">Σωστό</button><button data-v="0">Λάθος</button></div></div>`).join('')+'<button class="btn" id="b'+i+'">Έλεγχος</button><div class="msg" id="m'+i+'"></div>';
+    c.querySelectorAll('.tfrow').forEach(r=>r.querySelectorAll('button').forEach(b=>b.onclick=()=>{ if(a.locked) return; a[r.dataset.k]=b.dataset.v==='1'; r.querySelectorAll('button').forEach(x=>x.classList.toggle('sel',x===b)); }));
+    document.getElementById('b'+i).onclick=()=>{
+      if(a.locked) return;
+      if(p.items.some((_,k)=>a[k]===undefined)){document.getElementById('m'+i).textContent='Απάντησε σε όλες τις προτάσεις.';return;}
+      a.locked=true; let ok=0;
+      c.querySelectorAll('.tfrow').forEach(r=>{const k=+r.dataset.k, good=a[k]===p.key[k]; if(good) ok++; r.classList.add(good?'ok':'bad'); r.querySelectorAll('button')[p.key[k]?0:1].classList.add('right');});
+      document.getElementById('b'+i).style.display='none'; document.getElementById('m'+i).textContent='';
+      finish(ok/p.items.length);
+    };
+  } else if(p.type==='mc'){
+    const inl=p.opts&&p.opts.length;
+    c.innerHTML=(inl?p.opts.map((t,k)=>`<button class="opt" data-l="${p.letters[k]}"><b>${p.letters[k]}.</b><span>${esc(t)}</span></button>`).join(''):`<div class="lets">${p.letters.map(l=>`<button class="opt" data-l="${l}"><b>${l}</b></button>`).join('')}</div>`)+'<button class="btn" id="b'+i+'">Έλεγχος</button><div class="msg" id="m'+i+'"></div>';
+    c.querySelectorAll('.opt').forEach(b=>b.onclick=()=>{ if(a.locked) return; a.v=b.dataset.l; c.querySelectorAll('.opt').forEach(x=>x.classList.toggle('sel',x===b)); });
+    document.getElementById('b'+i).onclick=()=>{
+      if(a.locked) return;
+      if(!a.v){document.getElementById('m'+i).textContent='Διάλεξε μία απάντηση.';return;}
+      a.locked=true; const good=a.v===p.key;
+      c.querySelectorAll('.opt').forEach(x=>{ if(x.dataset.l===p.key) x.classList.add('right','ok'); else if(x.dataset.l===a.v) x.classList.add('bad'); });
+      document.getElementById('b'+i).style.display='none'; document.getElementById('m'+i).textContent='';
+      finish(good?1:0);
+    };
+  } else if(p.type==='wm'){
+    c.innerHTML=p.items.map((l,k)=>`<div class="wmrow" data-k="${k}"><span class="lb">${esc(l)}${/^\d+$/.test(l)?'':')'}</span><select><option value="">Επίλεξε</option>${p.options.map(o=>`<option value="${esc(o)}">${esc(o)}</option>`).join('')}</select></div>`).join('')+'<button class="btn" id="b'+i+'">Έλεγχος</button><div class="msg" id="m'+i+'"></div>';
+    document.getElementById('b'+i).onclick=()=>{
+      if(a.locked) return;
+      const sels=[...c.querySelectorAll('select')];
+      if(sels.some(s=>!s.value)){document.getElementById('m'+i).textContent='Συμπλήρωσε όλα τα κενά.';return;}
+      a.locked=true; let ok=0;
+      sels.forEach((s,k)=>{const good=s.value===p.key[k]; if(good) ok++; s.disabled=true; const r=s.closest('.wmrow'); r.classList.add(good?'ok':'bad'); if(!good) r.insertAdjacentHTML('beforeend',''); if(!good) r.querySelector('select').insertAdjacentHTML('afterend',`<div class="corr">Σωστό: ${esc(p.key[k])}</div>`);});
+      document.getElementById('b'+i).style.display='none'; document.getElementById('m'+i).textContent='';
+      finish(ok/p.items.length);
+    };
+  } else {
+    c.innerHTML=`<textarea placeholder="Γράψε εδώ την απάντησή σου (προαιρετικό). Για σχέδια χρησιμοποίησε χαρτί."></textarea><button class="btn" id="b${i}">Δες την ενδεικτική απάντηση</button>`;
+    document.getElementById('b'+i).onclick=()=>{
+      if(a.locked) return; a.locked=true; c.querySelector('textarea').readOnly=true; document.getElementById('b'+i).style.display='none';
+      f.innerHTML=solBox(p)+`<h3>Βαθμολόγησε μόνος σου</h3><div class="grade"><button class="gb g1" data-v="1">Σωστό</button><button class="gb g5" data-v="0.5">Εν μέρει</button><button class="gb g0" data-v="0">Λάθος</button></div><div class="res" id="r${i}"></div>`;
+      f.querySelectorAll('.gb').forEach(b=>b.onclick=()=>{const v=+b.dataset.v; f.querySelectorAll('.gb').forEach(x=>x.classList.toggle('on',x===b)); document.getElementById('r'+i).textContent=fmt(v*p.p)+' από '+p.p+' μονάδες'; done(i,v);});
+      f.scrollIntoView({behavior:'smooth',block:'nearest'});
+    };
+  }
+}
+if('serviceWorker' in navigator){window.addEventListener('load',()=>{navigator.serviceWorker.register('sw.js').catch(()=>{});});}
+fetch('questions3.json?v=3').then(r=>{if(!r.ok) throw 0; return r.json();}).then(d=>{if(!d[0]||!d[0].parts||!d[0].parts[0].type) throw 0; DATA=d;home();}).catch(()=>{app.innerHTML='<div class="err">Δεν φορτώθηκαν οι ερωτήσεις. Ξαναφόρτωσε τη σελίδα.</div>';});
+</script>
+</body>
+</html>
