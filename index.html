@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="el">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Τράπεζα Θεμάτων: Αυτοματισμοί</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#1f5fbf">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Θέματα">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+:root{--bg:#f6f7f9;--card:#fff;--ink:#1c2430;--mute:#5b6676;--line:#d9dee6;--brand:#1f5fbf;--ok:#1a7f43;--okbg:#e6f5ec;--mid:#8a5a00;--midbg:#fff4d6;--bad:#b3261e;--badbg:#fdeceb}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
+.wrap{max-width:680px;margin:0 auto;padding:16px 14px 60px}
+h1{font-size:22px;margin:8px 0 4px}
+.sub{color:var(--mute);margin:0 0 14px;font-size:15px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin:0 0 12px}
+.btn{display:block;width:100%;font:inherit;font-weight:600;border:0;border-radius:12px;padding:14px;background:var(--brand);color:#fff;cursor:pointer;margin-top:12px}
+.btn.sec{background:#fff;color:var(--brand);border:1.5px solid var(--brand)}
+.btn.small{display:inline-block;width:auto;padding:8px 14px;margin:0}
+.btn[disabled]{opacity:.4}
+.stats{display:flex;gap:10px;margin:0 0 12px}
+.stat{flex:1;background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px;text-align:center}
+.stat b{display:block;font-size:22px;color:var(--brand)}
+.stat span{font-size:13px;color:var(--mute)}
+.filters{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 10px}
+.fchip{font:inherit;font-size:15px;border:1.5px solid var(--line);background:#fff;border-radius:999px;padding:6px 14px;cursor:pointer}
+.fchip.on{background:var(--brand);color:#fff;border-color:var(--brand)}
+input[type=search]{width:100%;font:inherit;font-size:16px;border:1.5px solid var(--line);border-radius:12px;padding:11px 12px;margin:0 0 12px}
+.item{display:block;width:100%;text-align:left;font:inherit;color:inherit;background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px;margin:0 0 8px;cursor:pointer}
+.item:active{background:#eef3fb}
+.item .t1{display:flex;justify-content:space-between;gap:8px;font-weight:700}
+.item .t2{color:var(--mute);font-size:14px;margin-top:2px;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.badge{font-size:13px;border-radius:8px;padding:1px 8px;font-weight:700;white-space:nowrap}
+.badge.ok{background:var(--okbg);color:var(--ok)}.badge.mid{background:var(--midbg);color:var(--mid)}.badge.bad{background:var(--badbg);color:var(--bad)}.badge.new{background:#eef1f6;color:var(--mute)}
+.tag{display:inline-block;font-size:13px;background:#e8eef9;color:var(--brand);border-radius:8px;padding:2px 9px;margin:0 6px 8px 0;font-weight:600}
+.blk p{margin:0 0 8px;white-space:pre-wrap;overflow-wrap:anywhere}
+.fig{overflow-x:auto;margin:6px 0 10px;-webkit-overflow-scrolling:touch;border:1px solid #eef0f4;border-radius:8px;background:#fff}
+.fig img{display:block;max-width:none}
+h3{font-size:16px;margin:16px 0 6px;color:var(--brand)}
+textarea{width:100%;min-height:110px;font:inherit;font-size:16px;border:1.5px solid var(--line);border-radius:10px;padding:10px}
+.sol{background:#f1f5fb;border-radius:12px;padding:12px;margin-top:12px}
+.grade{display:flex;align-items:center;gap:8px;flex-wrap:wrap;border-top:1px solid var(--line);padding:10px 0}
+.grade .l{flex:1 0 100%;font-weight:700}
+.gb{flex:1;font:inherit;font-size:15px;border:1.5px solid var(--line);background:#fff;border-radius:10px;padding:10px 4px;cursor:pointer}
+.gb.on.g1{background:var(--okbg);border-color:var(--ok);color:var(--ok);font-weight:700}
+.gb.on.g5{background:var(--midbg);border-color:var(--mid);color:var(--mid);font-weight:700}
+.gb.on.g0{background:var(--badbg);border-color:var(--bad);color:var(--bad);font-weight:700}
+.nav{display:flex;gap:8px;margin-top:10px}.nav .btn{margin-top:0}
+.hint{font-size:13px;color:var(--mute);margin:2px 0 8px}
+.err{background:var(--badbg);color:var(--bad);padding:12px;border-radius:12px}
+</style>
+</head>
+<body>
+<div class="wrap" id="app"><p class="sub">Φόρτωση ερωτήσεων…</p></div>
+<script>
+let DATA=[]; const K=0.56;
+const app=document.getElementById('app');
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const fmt=n=>(Math.round(n*10)/10).toString().replace('.',',');
+let PROG={}; // id -> {g:[0|0.5|1...]}
+try{PROG=JSON.parse(localStorage.getItem('tt-aut')||'{}')}catch(e){PROG={}}
+const save=()=>{try{localStorage.setItem('tt-aut',JSON.stringify(PROG))}catch(e){}};
+const total=q=>q.parts.reduce((a,p)=>a+p.p,0);
+const score=q=>{const r=PROG[q.id]; if(!r||r.g.some(x=>x==null)) return null; return q.parts.reduce((a,p,i)=>a+p.p*r.g[i],0)};
+let view={f:'all',s:'',list:[],idx:0,reveal:false};
+
+function blocks(bl){
+  return bl.map(b=>{
+    if(b.t) return '<div class="blk">'+b.t.map(t=>{
+      const m=t.match(/^(\d\.\d\.?)\s*(.*)$/s);
+      return '<p>'+(m?`<b>${esc(m[1])}</b> ${esc(m[2])}`:esc(t))+'</p>';}).join('')+'</div>';
+    return `<div class="fig"><img src="${b.i}" width="${Math.round(b.w*K)}" height="${Math.round(b.h*K)}" alt="Σχήμα της ερώτησης"></div>`;
+  }).join('');
+}
+function snippet(q){
+  for(const b of q.q){ if(b.t) for(const t of b.t){ const x=t.replace(/^\d\.\d\.?\s*/,''); if(x.length>25) return x; } }
+  return 'Ερώτηση με σχήμα';
+}
+function badge(q){
+  const s=score(q); if(s==null) return '<span class="badge new">Νέα</span>';
+  const f=s/total(q); return `<span class="badge ${f>=.8?'ok':f>=.5?'mid':'bad'}">${fmt(s)}/${total(q)}</span>`;
+}
+function filtered(){
+  const s=view.s.trim().toLowerCase();
+  return DATA.filter(q=>{
+    if(view.f==='2'&&q.thema!=='2') return false;
+    if(view.f==='4'&&q.thema!=='4') return false;
+    if(view.f==='new'&&score(q)!=null) return false;
+    if(view.f==='weak'){const x=score(q); if(x==null||x/total(q)>=.8) return false;}
+    if(s){const txt=(q.id+' '+q.q.filter(b=>b.t).map(b=>b.t.join(' ')).join(' ')).toLowerCase(); if(!txt.includes(s)) return false;}
+    return true;});
+}
+function home(){
+  const done=DATA.filter(q=>score(q)!=null), got=done.reduce((a,q)=>a+score(q),0), max=done.reduce((a,q)=>a+total(q),0);
+  const F=[['all','Όλες'],['2','Θέμα 2ο'],['4','Θέμα 4ο'],['new','Δεν έχω κάνει'],['weak','Να ξαναδώ']];
+  app.innerHTML=`<h1>Τράπεζα Θεμάτων</h1><p class="sub">Αυτοματισμοί. Διάλεξε ερώτηση και απάντησε από το κινητό σου.</p>
+   <div class="stats"><div class="stat"><b>${done.length}/${DATA.length}</b><span>ερωτήσεις</span></div><div class="stat"><b>${max?Math.round(got/max*100)+'%':'-'}</b><span>επιτυχία</span></div></div>
+   <div class="filters">${F.map(([k,l])=>`<button class="fchip ${view.f===k?'on':''}" data-f="${k}">${l}</button>`).join('')}</div>
+   <input type="search" id="q" placeholder="Αναζήτηση λέξης ή κωδικού" value="${esc(view.s)}">
+   <div id="list"></div><p class="hint">Η πρόοδος αποθηκεύεται μόνο σε αυτή τη συσκευή και τον περιηγητή.</p>`;
+  app.querySelectorAll('[data-f]').forEach(b=>b.onclick=()=>{view.f=b.dataset.f;home();});
+  const inp=document.getElementById('q'); inp.oninput=()=>{view.s=inp.value;drawList();};
+  drawList();
+}
+function drawList(){
+  view.list=filtered();
+  const el=document.getElementById('list');
+  el.innerHTML=view.list.length?view.list.map((q,i)=>`<button class="item" data-i="${i}"><div class="t1"><span>Ερώτηση ${q.id} <small style="font-weight:400;color:var(--mute)">· Θέμα ${q.thema}ο</small></span>${badge(q)}</div><div class="t2">${esc(snippet(q))}</div></button>`).join(''):'<p class="sub">Δεν βρέθηκε ερώτηση.</p>';
+  el.querySelectorAll('[data-i]').forEach(b=>b.onclick=()=>open(+b.dataset.i));
+}
+function open(i){view.idx=i;view.reveal=false;draw();}
+function draw(){
+  const q=view.list[view.idx]; if(!q){home();return;}
+  const sc=PROG[q.id]; const g=sc?sc.g.slice():q.parts.map(()=>null);
+  app.innerHTML=`<span class="tag">Ερώτηση ${q.id}</span><span class="tag">Θέμα ${q.thema}ο</span><span class="tag">${total(q)} μονάδες</span>
+   <div class="card">${blocks(q.q)}
+   <h3>Η απάντησή σου</h3><textarea id="ta" placeholder="Γράψε εδώ την απάντησή σου (προαιρετικό). Για σχέδια χρησιμοποίησε χαρτί."></textarea>
+   <button class="btn" id="rv" ${view.reveal?'style="display:none"':''}>Δες την ενδεικτική απάντηση</button>
+   <div id="sol"></div></div>
+   <div class="nav"><button class="btn sec" id="hm">Λίστα</button><button class="btn sec" id="nx" ${view.idx>=view.list.length-1?'disabled':''}>Επόμενη</button></div>`;
+  document.getElementById('hm').onclick=home;
+  document.getElementById('nx').onclick=()=>open(view.idx+1);
+  const rv=document.getElementById('rv');
+  const show=()=>{
+    rv.style.display='none'; view.reveal=true;
+    document.getElementById('ta').readOnly=true;
+    document.getElementById('sol').innerHTML=`<div class="sol"><b>Ενδεικτική απάντηση</b>${blocks(q.s)}</div>
+     <h3>Βαθμολόγησε μόνος σου</h3><p class="hint">Σύγκρινε με την ενδεικτική απάντηση και διάλεξε για κάθε ερώτημα.</p>
+     ${q.parts.map((p,i)=>`<div class="grade" data-p="${i}"><span class="l">${p.l?'Ερώτημα '+esc(p.l)+' · ':''}${p.p} μονάδες</span>
+       <button class="gb g1" data-v="1">Σωστό</button><button class="gb g5" data-v="0.5">Εν μέρει</button><button class="gb g0" data-v="0">Λάθος</button></div>`).join('')}
+     <div id="res" class="hint"></div>`;
+    const paint=()=>{
+      document.querySelectorAll('.grade').forEach(el=>{const i=+el.dataset.p; el.querySelectorAll('.gb').forEach(b=>b.classList.toggle('on',g[i]!=null&&+b.dataset.v===g[i]));});
+      const r=document.getElementById('res');
+      if(g.every(x=>x!=null)){const s=q.parts.reduce((a,p,i)=>a+p.p*g[i],0); r.innerHTML=`<b style="font-size:18px;color:var(--brand)">Σύνολο: ${fmt(s)} από ${total(q)} μονάδες</b>`;} else r.textContent='';
+    };
+    document.querySelectorAll('.gb').forEach(b=>b.onclick=()=>{const i=+b.closest('.grade').dataset.p; g[i]=+b.dataset.v; PROG[q.id]={g:g.slice()}; save(); paint();});
+    paint();
+    document.getElementById('sol').scrollIntoView({behavior:'smooth',block:'start'});
+  };
+  rv.onclick=show;
+  if(view.reveal) show(); else window.scrollTo(0,0);
+}
+if('serviceWorker' in navigator){window.addEventListener('load',()=>{navigator.serviceWorker.register('sw.js').catch(()=>{});});}
+fetch('data.json').then(r=>{if(!r.ok) throw 0; return r.json();}).then(d=>{DATA=d;home();}).catch(()=>{app.innerHTML='<div class="err">Δεν φορτώθηκαν οι ερωτήσεις. Ξαναφόρτωσε τη σελίδα.</div>';});
+</script>
+</body>
+</html>
