@@ -225,5 +225,6 @@ function mount(q,p,i,a,done){
 }
 if('serviceWorker' in navigator){window.addEventListener('load',()=>{navigator.serviceWorker.register('sw.js').catch(()=>{});});}
 fetch('questions4.json').then(r=>{if(!r.ok) throw 0; return r.json();}).then(d=>{if(!d[0]||!d[0].parts||!d[0].parts[0].type) throw 0; DATA=d;home();}).catch(()=>{app.innerHTML='<div class="err">Δεν φορτώθηκαν οι ερωτήσεις. Ξαναφόρτωσε τη σελίδα.</div>';});
+</script>
 </body>
 </html>
