@@ -88,7 +88,10 @@ try{PROG=JSON.parse(localStorage.getItem('tt-aut')||'{}')}catch(e){PROG={}}
 const save=()=>{try{localStorage.setItem('tt-aut',JSON.stringify(PROG))}catch(e){}};
 const total=q=>q.parts.reduce((a,p)=>a+p.p,0);
 const score=q=>{const r=PROG[q.id]; if(!r||r.g.some(x=>x==null)) return null; return q.parts.reduce((a,p,i)=>a+p.p*r.g[i],0)};
-let view={f:'all',s:'',list:[],idx:0};
+let view={f:'all',s:'',list:[],idx:0,ch:null};
+const CH={'1':'Η εξέλιξη των αυτοματισμών και οι προγραμματιζόμενοι λογικοί ελεγκτές (PLC)','2':'Τι είναι ο προγραμματιζόμενος λογικός ελεγκτής','3':'Γλώσσες προγραμματισμού των προγραμματιζόμενων λογικών ελεγκτών','4':'Ανάπτυξη προγράμματος σε προγραμματιζόμενο λογικό ελεγκτή','5':'Ανάπτυξη προγράμματος σε γλώσσα λίστα εντολών','6':'Ανάπτυξη προγράμματος σε γλώσσα LADDER (LAD)','7':'Ανάπτυξη προγράμματος στη γλώσσα λογικών γραφικών','8':'Κύκλωμα αυτοσυγκράτησης και εντολές S και R','9':'Χρονικές λειτουργίες','11':'Εφαρμογή των προγραμματιζόμενων λογικών ελεγκτών στον έλεγχο λειτουργίας'};
+const chNum=k=>parseInt(k,10);
+function chKeys(){return [...new Set(DATA.map(q=>q.chapter))].sort((a,b)=>chNum(a)-chNum(b));}
 
 function blocks(bl){
   return (bl||[]).map(b=>{
@@ -111,21 +114,33 @@ function qtext(q){return (q.id+' '+[...(q.intro||[]),...q.parts.flatMap(p=>p.q)]
 function filtered(){
   const s=view.s.trim().toLowerCase();
   return DATA.filter(q=>{
+    if(view.ch&&view.ch!=='all'&&q.chapter!==view.ch) return false;
     if(view.f==='2'&&q.thema!=='2') return false;
     if(view.f==='4'&&q.thema!=='4') return false;
     if(view.f==='new'&&score(q)!=null) return false;
     if(view.f==='weak'){const x=score(q); if(x==null||x/total(q)>=.8) return false;}
     if(s&&!qtext(q).includes(s)) return false;
-    return true;});
+    return true;}).sort((a,b)=>chNum(a.chapter)-chNum(b.chapter)||a.section.localeCompare(b.section,'el',{numeric:true})||a.id.localeCompare(b.id));
 }
+function chStats(k){const L=DATA.filter(q=>q.chapter===k), d=L.filter(q=>score(q)!=null); const got=d.reduce((a,q)=>a+score(q),0), max=d.reduce((a,q)=>a+total(q),0); return {n:L.length,d:d.length,pct:max?Math.round(got/max*100):null};}
 function home(){
+  if(view.ch) return chapterView();
+  const done=DATA.filter(q=>score(q)!=null), got=done.reduce((a,q)=>a+score(q),0), max=done.reduce((a,q)=>a+total(q),0);
+  app.innerHTML=`<h1>Τράπεζα Θεμάτων</h1><p class="sub">Αυτοματισμοί. Διάλεξε κεφάλαιο και απάντησε από το κινητό σου. (έκδοση 4)</p>
+   <div class="stats"><div class="stat"><b>${done.length}/${DATA.length}</b><span>ερωτήσεις</span></div><div class="stat"><b>${max?Math.round(got/max*100)+'%':'-'}</b><span>επιτυχία</span></div></div>
+   <button class="item" data-ch="all"><div class="t1"><span>Όλες οι ερωτήσεις</span><span class="badge new">${DATA.length}</span></div><div class="t2">Αναζήτηση σε όλα τα κεφάλαια</div></button>
+   ${chKeys().map(k=>{const t=chStats(k); return `<button class="item" data-ch="${k}"><div class="t1"><span>Κεφάλαιο ${k}</span><span class="badge ${t.pct==null?'new':t.pct>=80?'ok':t.pct>=50?'mid':'bad'}">${t.d}/${t.n}${t.pct!=null?' · '+t.pct+'%':''}</span></div><div class="t2">${esc(CH[k]||'')}</div></button>`;}).join('')}
+   <p class="hint">Η πρόοδος αποθηκεύεται μόνο σε αυτή τη συσκευή και τον περιηγητή.</p>`;
+  app.querySelectorAll('[data-ch]').forEach(b=>b.onclick=()=>{view.ch=b.dataset.ch;view.f='all';view.s='';window.scrollTo(0,0);home();});
+}
+function chapterView(){
   const done=DATA.filter(q=>score(q)!=null), got=done.reduce((a,q)=>a+score(q),0), max=done.reduce((a,q)=>a+total(q),0);
   const F=[['all','Όλες'],['2','Θέμα 2ο'],['4','Θέμα 4ο'],['new','Δεν έχω κάνει'],['weak','Να ξαναδώ']];
-  app.innerHTML=`<h1>Τράπεζα Θεμάτων</h1><p class="sub">Αυτοματισμοί. Διάλεξε ερώτηση και απάντησε από το κινητό σου. (έκδοση 3)</p>
-   <div class="stats"><div class="stat"><b>${done.length}/${DATA.length}</b><span>ερωτήσεις</span></div><div class="stat"><b>${max?Math.round(got/max*100)+'%':'-'}</b><span>επιτυχία</span></div></div>
+  app.innerHTML=`<button class="btn sec small" id="bk">Κεφάλαια</button><h1>${view.ch==='all'?'Όλες οι ερωτήσεις':'Κεφάλαιο '+view.ch}</h1><p class="sub">${view.ch==='all'?'':esc(CH[view.ch]||'')}</p>
    <div class="filters">${F.map(([k,l])=>`<button class="fchip ${view.f===k?'on':''}" data-f="${k}">${l}</button>`).join('')}</div>
    <input type="search" id="q" placeholder="Αναζήτηση λέξης ή κωδικού" value="${esc(view.s)}">
    <div id="list"></div><p class="hint">Η πρόοδος αποθηκεύεται μόνο σε αυτή τη συσκευή και τον περιηγητή.</p>`;
+  document.getElementById('bk').onclick=()=>{view.ch=null;view.f='all';view.s='';window.scrollTo(0,0);home();};
   app.querySelectorAll('[data-f]').forEach(b=>b.onclick=()=>{view.f=b.dataset.f;home();});
   const inp=document.getElementById('q'); inp.oninput=()=>{view.s=inp.value;drawList();};
   drawList();
@@ -133,7 +148,7 @@ function home(){
 function drawList(){
   view.list=filtered();
   const el=document.getElementById('list');
-  el.innerHTML=view.list.length?view.list.map((q,i)=>`<button class="item" data-i="${i}"><div class="t1"><span>Ερώτηση ${q.id} <small style="font-weight:400;color:var(--mute)">· Θέμα ${q.thema}ο</small></span>${badge(q)}</div><div class="t2">${esc(snippet(q))}</div></button>`).join(''):'<p class="sub">Δεν βρέθηκε ερώτηση.</p>';
+  let last=null; el.innerHTML=view.list.length?view.list.map((q,i)=>{const h=(view.ch==='all'?'Κεφάλαιο '+q.chapter+'. ':'')+q.section; const hd=h!==last?`<h3>${esc(h)}</h3>`:''; last=h; return hd+`<button class="item" data-i="${i}"><div class="t1"><span>Ερώτηση ${q.id} <small style="font-weight:400;color:var(--mute)">· Θέμα ${q.thema}ο</small></span>${badge(q)}</div><div class="t2">${esc(snippet(q))}</div></button>`;}).join(''):'<p class="sub">Δεν βρέθηκε ερώτηση.</p>';
   el.querySelectorAll('[data-i]').forEach(b=>b.onclick=()=>open(+b.dataset.i));
 }
 function open(i){view.idx=i;draw();}
@@ -209,7 +224,7 @@ function mount(q,p,i,a,done){
   }
 }
 if('serviceWorker' in navigator){window.addEventListener('load',()=>{navigator.serviceWorker.register('sw.js').catch(()=>{});});}
-fetch('questions3.json?v=3').then(r=>{if(!r.ok) throw 0; return r.json();}).then(d=>{if(!d[0]||!d[0].parts||!d[0].parts[0].type) throw 0; DATA=d;home();}).catch(()=>{app.innerHTML='<div class="err">Δεν φορτώθηκαν οι ερωτήσεις. Ξαναφόρτωσε τη σελίδα.</div>';});
+fetch('questions3.json?v=4').then(r=>{if(!r.ok) throw 0; return r.json();}).then(d=>{if(!d[0]||!d[0].parts||!d[0].parts[0].type) throw 0; DATA=d;home();}).catch(()=>{app.innerHTML='<div class="err">Δεν φορτώθηκαν οι ερωτήσεις. Ξαναφόρτωσε τη σελίδα.</div>';});
 </script>
 </body>
 </html>
